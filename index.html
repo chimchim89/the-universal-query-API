@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blog | Understanding Hermes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Times New Roman', Times, Georgia, serif;
+            background-color: #ffffff;
+            color: #1a1a1a;
+        }
+        .serif-heading {
+            font-family: 'Times New Roman', Times, Georgia, serif;
+            letter-spacing: -0.02em;
+        }
+        .gradient-button {
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            border: 1px solid #e2e8f0;
+            transition: all 0.2s ease;
+        }
+        .gradient-button:hover {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            transform: translateY(-1px);
+        }
+        .nav-container {
+            backdrop-filter: blur(8px);
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid rgba(0, 0, 0, 0.05);
+            border-radius: 999px;
+        }
+        .prose h1, .prose h2, .prose h3 {
+            font-family: 'Times New Roman', Times, Georgia, serif;
+            letter-spacing: -0.02em;
+        }
+        .prose p {
+            color: #4a4a4a;
+            line-height: 1.8;
+        }
+        .prose a {
+            color: #1a1a1a;
+            text-decoration: underline;
+            text-underline-offset: 3px;
+        }
+        .prose blockquote {
+            border-left: 2px solid #e2e8f0;
+            padding-left: 1.5rem;
+            color: #6b6b6b;
+            font-style: italic;
+        }
+        .prose code {
+            background: #f5f5f5;
+            padding: 0.125rem 0.375rem;
+            border-radius: 0.25rem;
+            font-size: 0.875em;
+        }
+        .prose pre {
+            background: #f8f8f8;
+            padding: 1rem 1.25rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+        }
+        .prose pre code {
+            background: none;
+            padding: 0;
+        }
+        .prose img {
+            max-width: 100%;
+            height: auto;
+        }
+        @media (max-width: 640px) {
+            .serif-heading {
+                font-size: 1.875rem;
+            }
+            h2 {
+                font-size: 1.5rem !important;
+            }
+            h3 {
+                font-size: 1.25rem !important;
+            }
+            .prose p {
+                font-size: 0.95rem;
+                line-height: 1.7;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center">
+
+    <main class="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 pt-12 sm:pt-16 pb-16 sm:pb-20">
+
+        <article>
+            <header class="mb-16 text-center">
+                <div class="mb-6 px-4 py-1 border border-gray-100 bg-gray-50 rounded-full text-[10px] tracking-[0.2em] text-gray-400 uppercase font-semibold inline-block">
+                    Article
+                </div>
+                <h1 class="serif-heading text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-gray-800 leading-tight mb-6">
+                    The Universal Query API: How Multi-Stage Retrieval Solves the Speed vs. Accuracy Tradeoff
+                </h1>
+                <div class="flex items-center justify-center gap-4 text-sm text-gray-400">
+                    <time datetime="2026-07-06">July 10, 2026</time>
+                    <span>·</span>
+                    <span>10 min read</span>
+                </div>
+            </header>
+
+            <div class="prose prose-lg mx-auto">
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">1. Introduction</h2>
+                <p class="mb-6">
+                    Anyone who has built a search or retrieval system eventually runs into the same wall: fast methods aren't accurate enough, and accurate methods aren't fast enough. Single vector embeddings can scan millions of documents in milliseconds, but they miss nuance. Multi-vector methods like MaxSim capture that nuance, but running them over an entire collection is computationally expensive.
+                </p>
+                <p class="mb-6">
+                    The instinct to pick one approach and live with its tradeoffs is understandable, but it isn't necessary. Modern retrieval systems increasingly rely on multi-stage pipelines that combine both: a fast approximate stage to narrow the field, followed by a precise stage to rerank what's left.
+                </p>
+                <p class="mb-6">
+                    This is the idea behind Qdrant's universal query API. It packages the entire prefetch-and-rerank pattern into a single call, so you get the speed of approximate search and the precision of exhaustive scoring without having to build and glue together the two stages yourself. This article walks through how that pattern works, why oversampling is the detail that makes it actually reliable, and how to implement it.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">2. The Core Tension</h2>
+                <p class="mb-6">
+                    The most effective production deployments don't rely on a single retrieval method. They combine multiple techniques in multi-stage pipelines.
+                </p>
+                <p class="mb-6">
+                    Fast approximate methods retrieve candidates. Then higher quality methods rerank only those candidates. This pattern solves a fundamental tension in search system design: single vector search is fast but less accurate, while multi vector search is accurate but computationally intensive.
+                </p>
+                <p class="mb-6">
+                    Multistage retrieval gives you both the speed of approximate search and the precision of max similarity search.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">3. How the Universal Query API Works</h2>
+                <p class="mb-6">
+                    Qdrant's universal query API makes building sophisticated retrieval pipelines straightforward. The core pattern is simple. At the first stage, fast single vector retrieval using HNSW pulls, say, 500 candidates in milliseconds. This narrows the search space dramatically from potentially millions of documents.
+                </p>
+                <p class="mb-6">
+                    Then precise maximum similarity (MaxSim) ranking is applied on those candidates. It uses the full quality of multi vector scoring to arrive at, say, the top 10 results.
+                </p>
+                <p class="mb-6">
+                    <strong>Stage 1:</strong> Fast single-vector retrieval (HNSW) → 500 candidates<br>
+                    <strong>Stage 2:</strong> Precise MaxSim reranking → top 10 results
+                </p>
+                <p class="mb-6">
+                    1M documents × MaxSim → 500 × MaxSim = a 2000x reduction in the number of comparisons the expensive scoring step needs to perform.
+                </p>
+                <p class="mb-6">
+                    The result is similar final quality but at a fraction of the cost. You get instant initial retrieval plus high quality reranking, all in a single query.
+                </p>
+                <figure>
+                  <img src="images/multi-stage-retrieval-pattern.png" alt="multi-stage retrieval pattern">
+                  <figcaption></figcaption>
+                </figure><br>
+                <p class="mb-6">
+                    This diagram shows how this works. Millions of documents narrow to hundreds of candidates narrow to your final results. Each stage uses the right tool for your job. HNSW for speed, MaxSim for precision.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">4. Why Oversampling Is Non-Negotiable</h2>
+                <p class="mb-6">
+                    There is one key aspect that makes this whole pattern work: you must retrieve more candidates in the prefetch stage than you want in your final results. This is called oversampling, and it's non-negotiable for maintaining quality.
+                </p>
+                <p class="mb-6">
+                    Without oversampling, you are capped at single vector quality. If the truly best document according to MaxSim was ranked 11th by the fast method, and you only asked for 10 documents to be returned, MaxSim never sees it. You've limited yourself to whatever the single vector model happened to select.
+                </p>
+                <p class="mb-6">
+                    With oversampling, the truly best documents have a chance to surface. You cast a wider net, then pick the best fish. Documents that weren't even at the very top of the single vector ranking can still make it into your final results.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">4.1 Oversampling in Practice</h3>
+                <p class="mb-6">
+                    Consider a ranked list of candidates where the truly best document sits somewhere in the middle of the pack. With an oversampling factor of 5, the retrieval window may be too narrow to include it, and the truly best doc is never found. With an oversampling factor of 10, the window widens enough to capture it.
+                </p>
+                <p class="mb-6">
+                    This illustrates how recall improves with higher oversampling. More candidates mean more chances to capture the right documents before reranking.
+                </p>
+                <p class="mb-6">
+                    The curve typically shows diminishing returns. Going from 100 to 500 candidates helps more than going from 500 to 1000, since the early gains in oversampling are the cheapest ones to buy.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">4.2 Choosing an Oversampling Factor</h3>
+                <p class="mb-6">
+                    The oversampling factor, how many candidates you retrieve versus how many final results you want, is itself a trade-off, not a free lunch.
+                </p>
+                <p class="mb-6">
+                    <strong>Higher oversampling</strong> (e.g., retrieve 1000 to return 10) gives you better final search quality, at the cost of more computation in the reranking stage.
+                </p>
+                <p class="mb-6">
+                    <strong>Lower oversampling</strong> (e.g., retrieve 50 to return 10) gives you a faster, cheaper query, but with a real risk of missing relevant documents that the fast stage ranked just outside the window.
+                </p>
+                <figure>
+                  <img src="images/oversampling-impact.png" alt="oversampling impact">
+                  <figcaption></figcaption>
+                </figure><br>
+                <p class="mb-6">
+                    There's no universally correct number here. It depends on how much you trust your fast retriever and how much latency and compute budget you're willing to spend on the rerank.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">5. Implementing the Pipeline in Qdrant</h2>
+                <p class="mb-6">
+                    Qdrant makes it easy to implement this kind of pipeline through four building blocks.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">5.1 Dual Representations</h3>
+                <p class="mb-6">
+                    Store both single-vector and multi-vector representations for the same document. Each document gets both a fast single index vector and a multi-vector representation for precise scoring.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">5.2 The Prefetch Array</h3>
+                <p class="mb-6">
+                    You use the prefetch array for stage 1. It lets you specify the single vector named vector, the limit of how many candidates to retrieve, and the model to use for encoding the query.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">5.3 The Main Query</h3>
+                <p class="mb-6">
+                    The main query handles stage 2: multi-vector MaxSim scoring against only the prefetch candidates. This is where precision matters.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">5.4 One API Call, One Pipeline</h3>
+                <p class="mb-6">
+                    One API call does everything. Qdrant executes the entire pipeline server side. Prefetch runs first with fast HNSW. Then the main query ranks only those candidates using max similarity.
+                </p>
+                <p class="mb-6">
+                    Multi-stage retrieval dramatically reduces computational cost while maintaining quality. Instead of running MaxSim against millions of documents, you compute MaxSim against hundreds. The speedup is roughly collection size divided by candidate count: a collection of 1M documents with a prefetch of 1000 candidates means roughly 1000x fewer MaxSim calculations than scoring every document directly. A smaller collection of 100K documents with a prefetch of 500 candidates still gets you roughly 200x fewer calculations. Higher oversampling improves quality but increases how much work Stage 2 has to do, so the right number is a balance, not a fixed rule.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">What This Looks Like in Code</h3>
+                <p class="mb-6">
+                    The four building blocks above map almost directly onto a single <code>query_points</code> call. Here's a minimal example: a fast single-vector model handles the prefetch, and ColBERT reranks with MaxSim.
+                </p>
+                <pre><code>results = client.query_points(
+    collection_name="hybrid-search",
+    prefetch=[
+        models.Prefetch(
+            query=models.Document(
+                text=query,
+                model="BAAI/bge-small-en-v1.5",
+            ),
+            using="bge-small-en-v1.5",
+            limit=500,  # oversampling: candidates for reranking
+        ),
+    ],
+    query=models.Document(
+        text=query,
+        model="colbert-ir/colbertv2.0",
+    ),
+    using="colbert",
+    limit=10,  # final results after reranking
+)</code></pre>
+                <p class="mb-6">
+                    Everything else, embedding the query, running HNSW search, scoring with MaxSim, happens server-side in one round trip.
+                </p>
+                <p class="mb-6">
+                    Worth keeping in mind: multi-vector representations are memory intensive, storing a thousand vectors per document adds up quickly at scale, which is part of why this pattern matters. Keeping a fast single-vector index alongside the multi-vector one isn't just a speed optimization; it's what makes multi-vector search viable at all once your collection gets large.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">6. Advanced Multi-Stage Patterns</h2>
+                <p class="mb-6">
+                    The two-stage pattern covers most cases, but the prefetch mechanism is more flexible than that.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">6.1 Chaining More Than Two Stages</h3>
+                <p class="mb-6">
+                    Multi-stage retrieval isn't limited to exactly two stages. Because a prefetch can itself contain nested prefetch operations, you can chain three or more stages, each one narrowing the candidate pool further before handing it off to the next, progressively more expensive, method.
+                </p>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">6.2 Combining Multiple Weak Retrievers</h3>
+                <p class="mb-6">
+                    You can also run more than one retrieval method inside the prefetch stage itself. A common pattern is combining dense vectors with sparse BM25 vectors through query fusion, producing a stronger initial candidate set than either method would on its own, and then reranking the fused result with ColBERT.
+                </p>
+                <p class="mb-6">
+                    This hybrid prefetch approach tends to improve recall: it helps ensure the candidate pool contains relevant documents that might otherwise be missed by dense or sparse search alone.
+                </p>
+                <pre><code># Multi-stage with hybrid prefetch: combine dense and sparse retrieval
+results = client.query_points(
+    collection_name="hybrid-search",
+    prefetch=[
+        # Dense retrieval using single-vector embeddings
+        models.Prefetch(
+            query=models.Document(
+                text=query,
+                model="BAAI/bge-small-en-v1.5",
+            ),
+            using="bge-small-en-v1.5",
+            limit=500,
+        ),
+        # Sparse retrieval using BM25
+        models.Prefetch(
+            query=models.Document(
+                text=query,
+                model="Qdrant/bm25",
+            ),
+            using="bm25",
+            limit=500,
+        ),
+    ],
+    # Results from both prefetch queries are combined, then reranked
+    query=models.Document(
+        text=query,
+        model="colbert-ir/colbertv2.0",
+    ),
+    using="colbert",
+    limit=10,
+)</code></pre>
+
+                <h3 class="text-xl sm:text-2xl text-gray-800 mt-8 sm:mt-10 mb-3 sm:mb-4">6.3 Filters Propagate Automatically</h3>
+                <p class="mb-6">
+                    One detail worth knowing before you build this in production: filters applied to the main query automatically propagate to every prefetch stage. If you filter the main query by category or date, that same filter narrows the candidate pool from the very first stage, not just the final rerank.
+                </p>
+                <p class="mb-6">
+                    This is efficient by design. Narrowing the pool early reduces computational cost throughout the entire pipeline, rather than filtering only after the expensive reranking step has already run.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">7. When to Use Multi-Stage Retrieval</h2>
+                <p class="mb-6">
+                    Multi-stage retrieval isn't free to build and maintain, so it's worth knowing when it actually pays off.
+                </p>
+                <p class="mb-6">
+                    It's valuable for large collections, roughly 100K documents and up, where you need fast queries while still preserving multi-vector quality. It's especially effective when you're combining different embedding models or actively trying to reduce compute costs at scale.
+                </p>
+                <p class="mb-6">
+                    It's worth skipping for small collections (under 10K documents), cases where single-vector embeddings are already good enough, or real-time indexing scenarios where maintaining dual embeddings adds more overhead than the pipeline saves you.
+                </p>
+
+                <h2 class="text-2xl sm:text-3xl text-gray-800 mt-10 sm:mt-12 mb-4 sm:mb-6">8. Conclusion</h2>
+                <p class="mb-6">
+                    Single vector search and multi vector search aren't competitors. They're complementary tools that solve different halves of the same problem, and multi-stage retrieval, done through prefetch-and-rerank with sensible oversampling, is how you get the speed of one and the precision of the other without paying the full cost of either.
+                </p>
+                <p class="mb-6">
+                    It's also just one tool among several, alongside score boosting, diversification, filtering, and query fusion, all composable into a single Qdrant request. There's no one configuration that's right for every system: the best pipeline depends on your data, your quality bar, and your budget, which is why evaluating different configurations matters as much as the architecture itself.
+                </p>
+
+            </div>
+
+        </article>
+
+    </main>
+
+    <footer class="py-12 text-center text-sm text-gray-400">
+        <p>Written with love by Achal.</p>
+        <p>I'm open to technical writing internships/gigs. You can reach out to me <a href="https://www.linkedin.com/in/achal-titare/" target="_blank">
+    LinkedIn
+</a> and <a href="https://x.com/achalllll" target="_blank">
+    Twitter
+</a>.</p>
+    </footer>
+
+</body>
+</html>
